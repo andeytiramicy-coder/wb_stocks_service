@@ -1,0 +1,117 @@
+import asyncio
+import json
+from typing import Any
+import httpx
+from config import settings
+from logger_setup import log_http_exchange
+
+
+def _parse_body(resp: httpx.Response) -> Any:
+    if not resp.content:
+        return None
+    try:
+        return resp.json()
+    except Exception:
+        return resp.text
+
+
+class WBClient:
+    def __init__(self) -> None:
+        self._headers = {
+            "Authorization": settings.wb_token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        self._client = httpx.AsyncClient(headers=self._headers, timeout=30.0)
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    async def _request_with_retry(
+        self,
+        method: str,
+        url: str,
+        json_body: Any = None,
+    ) -> tuple[bool, Any]:
+        attempt = 0
+        backoff = 1.0
+        while True:
+            attempt += 1
+            try:
+                resp = await self._client.request(method, url, json=json_body)
+                parsed = _parse_body(resp)
+                log_http_exchange(
+                    method=method,
+                    url=url,
+                    req_headers=self._headers,
+                    req_body=json_body,
+                    status_code=resp.status_code,
+                    resp_headers=dict(resp.headers),
+                    resp_body=parsed,
+                    attempt=attempt,
+                )
+                if 200 <= resp.status_code < 300:
+                    return True, parsed
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    retry_after = resp.headers.get("Retry-After")
+                    delay = float(retry_after) if retry_after and retry_after.isdigit() else backoff
+                    await asyncio.sleep(min(delay, 30.0))
+                    backoff = min(backoff * 2, 30.0)
+                    continue
+                err_text = json.dumps(parsed, ensure_ascii=False) if isinstance(parsed, (dict, list)) else str(parsed)
+                return False, f"HTTP {resp.status_code}: {err_text}"
+            except httpx.RequestError as exc:
+                log_http_exchange(
+                    method=method,
+                    url=url,
+                    req_headers=self._headers,
+                    req_body=json_body,
+                    status_code=None,
+                    resp_headers=None,
+                    resp_body=None,
+                    attempt=attempt,
+                    error=str(exc),
+                )
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 30.0)
+
+    async def get_warehouse_id(self) -> int:
+        if settings.warehouse_id is not None:
+            return settings.warehouse_id
+        url = f"{settings.marketplace_api_url}/api/v3/warehouses"
+        ok, data = await self._request_with_retry("GET", url)
+        if not ok or not isinstance(data, list) or not data:
+            raise RuntimeError(f"Не удалось получить склад продавца: {data}")
+        return int(data[0]["id"])
+
+    async def get_all_barcodes(self) -> list[str]:
+        url = f"{settings.content_api_url}/content/v2/get/cards/list"
+        barcodes: list[str] = []
+        cursor: dict[str, Any] = {"limit": 100}
+        while True:
+            payload = {"settings": {"cursor": cursor, "filter": {"withPhoto": -1}}}
+            ok, data = await self._request_with_retry("POST", url, json_body=payload)
+            if not ok or not isinstance(data, dict):
+                raise RuntimeError(f"Ошибка загрузки карточек: {data}")
+            cards = data.get("cards") or []
+            for card in cards:
+                for size in card.get("sizes") or []:
+                    for sku in size.get("skus") or []:
+                        if sku:
+                            barcodes.append(str(sku))
+            resp_cursor = data.get("cursor") or {}
+            total = int(resp_cursor.get("total", 0))
+            if total < 100 or not cards:
+                break
+            cursor = {
+                "limit": 100,
+                "updatedAt": resp_cursor.get("updatedAt"),
+                "nmID": resp_cursor.get("nmID"),
+            }
+        return list(dict.fromkeys(barcodes))
+
+    async def update_single_stock(self, warehouse_id: int, sku: str, amount: int) -> tuple[bool, str | None]:
+        url = f"{settings.marketplace_api_url}/api/v3/stocks/{warehouse_id}"
+        payload = {"stocks": [{"sku": str(sku), "amount": int(amount)}]}
+        ok, data = await self._request_with_retry("PUT", url, json_body=payload)
+        return (True, None) if ok else (False, str(data))
