@@ -60,7 +60,7 @@ async def run_sync_cycle() -> dict[str, Any]:
             barcodes = await client.get_all_barcodes()
             items = [(bc, 0) for bc in barcodes]
         else:
-            items = sorted(parsed.stocks.items(), key=lambda x: 0 if x[1] == 0 else 1)
+            items = sorted(parsed.stocks.items(), key=lambda x: x[1])
 
         total = len(items)
         min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
