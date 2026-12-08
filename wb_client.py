@@ -139,7 +139,17 @@ class WBClient:
         return sku_map
 
     async def update_single_stock(self, warehouse_id: int, chrt_id: int, amount: int) -> tuple[bool, str | None]:
+        return await self.update_stocks_batch(warehouse_id, [(chrt_id, amount)])
+
+    async def update_stocks_batch(
+        self, warehouse_id: int, items_chunk: list[tuple[int, int]]
+    ) -> tuple[bool, str | None]:
         url = f"{settings.marketplace_api_url}/api/v3/stocks/{warehouse_id}"
-        payload = {"stocks": [{"chrtId": int(chrt_id), "amount": int(amount)}]}
+        payload = {
+            "stocks": [
+                {"chrtId": int(chrt_id), "amount": int(amount)}
+                for chrt_id, amount in items_chunk
+            ]
+        }
         ok, data = await self._request_with_retry("PUT", url, json_body=payload)
         return (True, None) if ok else (False, str(data))

@@ -11,6 +11,7 @@ from wb_client import WBClient
 STATE_FILE = Path("state.json")
 REPORTS_DIR = Path("reports")
 MIN_REQUEST_INTERVAL = 0.2
+BATCH_SIZE = 1000
 
 
 def load_state() -> dict[str, Any]:
@@ -111,26 +112,33 @@ async def run_sync_cycle() -> dict[str, Any]:
                     items.append((bc, chrt_id, amount))
 
         total = len(items)
-        print(f"[{started_iso}] Старт синхронизации: {total} товаров (склад {warehouse_id})", flush=True)
+        chunks = [items[i : i + BATCH_SIZE] for i in range(0, total, BATCH_SIZE)]
+        print(
+            f"[{started_iso}] Старт синхронизации: {total} товаров в {len(chunks)} батчах по {BATCH_SIZE} (склад {warehouse_id})",
+            flush=True,
+        )
         min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
-        for idx, (barcode, chrt_id, amount) in enumerate(items):
+        for batch_idx, chunk in enumerate(chunks):
             req_start = time.perf_counter()
-            ok, err = await client.update_single_stock(warehouse_id, chrt_id, amount)
+            payload_chunk = [(chrt_id, amount) for _, chrt_id, amount in chunk]
+            ok, err = await client.update_stocks_batch(warehouse_id, payload_chunk)
             if ok:
-                updated += 1
-                if amount == 0:
-                    zero_ok.append(barcode)
-                else:
-                    other_ok.append((barcode, amount))
+                updated += len(chunk)
+                for barcode, _, amount in chunk:
+                    if amount == 0:
+                        zero_ok.append(barcode)
+                    else:
+                        other_ok.append((barcode, amount))
             else:
-                reason = err or "Неизвестная ошибка API"
-                errors.append({"barcode": barcode, "reason": reason})
-                print(f"  [!] Ошибка по {barcode} (chrtId={chrt_id}): {reason}", flush=True)
+                reason = err or "Неизвестная ошибка API при отправке батча"
+                for barcode, _, _ in chunk:
+                    errors.append({"barcode": barcode, "reason": reason})
+                print(f"  [!] Ошибка батча {batch_idx + 1}/{len(chunks)}: {reason}", flush=True)
 
-            if (idx + 1) % 50 == 0 or (idx + 1) == total:
-                print(f"  Прогресс: {idx + 1}/{total} (успешно: {updated})", flush=True)
+            done_cnt = min((batch_idx + 1) * BATCH_SIZE, total)
+            print(f"  Прогресс: {done_cnt}/{total} (успешно: {updated})", flush=True)
 
-            if idx < total - 1:
+            if batch_idx < len(chunks) - 1:
                 elapsed = time.perf_counter() - req_start
                 wait_sec = min_interval - elapsed
                 if wait_sec > 0:
