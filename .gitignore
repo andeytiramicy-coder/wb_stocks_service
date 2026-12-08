@@ -6,3 +6,12 @@ Logs/
 obj/
 build/
 __pycache__/
+
+.env
+.venv/
+venv/
+logs/
+reports/
+tasks.txt
+PROJECT_CONTEXT.txt
+*.zip
