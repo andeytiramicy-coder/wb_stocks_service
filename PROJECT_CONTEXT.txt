@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 19:28:11
+ОБНОВЛЕНО: 2026-12-08 19:28:28
 ФАЙЛЫ (10):
 - check_api.py
 - config.py
@@ -1287,14 +1287,24 @@ class WBClient:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30.0)
 
-    async def get_warehouse_id(self) -> int:
-        if settings.warehouse_id is not None:
-            return settings.warehouse_id
+    async def get_warehouses_map(self) -> dict[str, int]:
         url = f"{settings.marketplace_api_url}/api/v3/warehouses"
         ok, data = await self._request_with_retry("GET", url)
         if not ok or not isinstance(data, list) or not data:
-            raise RuntimeError(f"Не удалось получить склад продавца: {data}")
-        return int(data[0]["id"])
+            raise RuntimeError(f"Не удалось получить склады продавца: {data}")
+        wh_map: dict[str, int] = {}
+        for wh in data:
+            wh_id = int(wh["id"])
+            wh_name = str(wh.get("name") or f"Склад {wh_id}").strip()
+            wh_map[wh_name] = wh_id
+            wh_map[wh_name.lower()] = wh_id
+        return wh_map
+
+    async def get_warehouse_id(self) -> int:
+        if settings.warehouse_id is not None:
+            return settings.warehouse_id
+        wh_map = await self.get_warehouses_map()
+        return next(iter(wh_map.values()))
 
     async def get_barcode_to_chrt_id_map(self) -> dict[str, int]:
         url = f"{settings.content_api_url}/content/v2/get/cards/list"
@@ -1339,4 +1349,21 @@ class WBClient:
             ]
         }
         ok, data = await self._request_with_retry("PUT", url, json_body=payload)
+        return (True, None) if ok else (False, str(data))
+
+    async def get_new_orders(self) -> list[dict[str, Any]]:
+        url = f"{settings.marketplace_api_url}/api/v3/orders/new"
+        ok, data = await self._request_with_retry("GET", url)
+        if not ok:
+            raise RuntimeError(f"Ошибка получения новых сборочных заданий: {data}")
+        if isinstance(data, dict):
+            return list(data.get("orders") or [])
+        if isinstance(data, list):
+            return list(data)
+        return []
+
+    async def attach_order_sgtin(self, order_id: int, sgtin: str) -> tuple[bool, str | None]:
+        url = f"{settings.marketplace_api_url}/api/v3/orders/{int(order_id)}/meta/sgtin"
+        payload = {"sgtins": [sgtin]}
+        ok, data = await self._request_with_retry("POST", url, json_body=payload)
         return (True, None) if ok else (False, str(data))
