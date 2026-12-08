@@ -93,22 +93,29 @@ async def run_sync_cycle() -> dict[str, Any]:
     client = WBClient()
     try:
         warehouse_id = await client.get_warehouse_id()
+        barcode_map = await client.get_barcode_to_chrt_id_map()
         parsed = parse_stocks_csv(settings.csv_path)
         errors.extend(parsed.errors)
 
+        items: list[tuple[str, int, int]] = []
         if parsed.is_empty:
             mode = "zero_all (файл пуст или отсутствует)"
-            barcodes = await client.get_all_barcodes()
-            items = [(bc, 0) for bc in barcodes]
+            items = [(bc, chrt_id, 0) for bc, chrt_id in barcode_map.items()]
         else:
-            items = sorted(parsed.stocks.items(), key=lambda x: x[1])
+            sorted_stocks = sorted(parsed.stocks.items(), key=lambda x: x[1])
+            for bc, amount in sorted_stocks:
+                chrt_id = barcode_map.get(bc)
+                if chrt_id is None:
+                    errors.append({"barcode": bc, "reason": "Баркод не найден в карточках WB"})
+                else:
+                    items.append((bc, chrt_id, amount))
 
         total = len(items)
         print(f"[{started_iso}] Старт синхронизации: {total} товаров (склад {warehouse_id})", flush=True)
         min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
-        for idx, (barcode, amount) in enumerate(items):
+        for idx, (barcode, chrt_id, amount) in enumerate(items):
             req_start = time.perf_counter()
-            ok, err = await client.update_single_stock(warehouse_id, barcode, amount)
+            ok, err = await client.update_single_stock(warehouse_id, chrt_id, amount)
             if ok:
                 updated += 1
                 if amount == 0:
@@ -118,7 +125,7 @@ async def run_sync_cycle() -> dict[str, Any]:
             else:
                 reason = err or "Неизвестная ошибка API"
                 errors.append({"barcode": barcode, "reason": reason})
-                print(f"  [!] Ошибка по {barcode}: {reason}", flush=True)
+                print(f"  [!] Ошибка по {barcode} (chrtId={chrt_id}): {reason}", flush=True)
 
             if (idx + 1) % 50 == 0 or (idx + 1) == total:
                 print(f"  Прогресс: {idx + 1}/{total} (успешно: {updated})", flush=True)
