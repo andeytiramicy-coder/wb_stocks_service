@@ -19,6 +19,7 @@ class Settings:
     common_api_url: str
     warehouse_id: int | None
     csv_path: str
+    sgtin_path: str
     sync_interval: int
     request_delay: float
     host: str
@@ -28,11 +29,12 @@ class Settings:
 def load_settings() -> Settings:
     return Settings(
         wb_token=os.getenv("WB_TOKEN", "").strip(),
-        content_api_url=os.getenv("CONTENT_API_URL", "https://content-api.essentq.ru").rstrip("/"),
-        marketplace_api_url=os.getenv("MARKETPLACE_API_URL", "https://marketplace-api.essentq.ru").rstrip("/"),
-        common_api_url=os.getenv("COMMON_API_URL", "https://common-api.essentq.ru").rstrip("/"),
+        content_api_url=os.getenv("CONTENT_API_URL", "https://essentq.ru").rstrip("/"),
+        marketplace_api_url=os.getenv("MARKETPLACE_API_URL", "https://essentq.ru").rstrip("/"),
+        common_api_url=os.getenv("COMMON_API_URL", "https://essentq.ru").rstrip("/"),
         warehouse_id=_parse_optional_int(os.getenv("WAREHOUSE_ID")),
         csv_path=os.getenv("CSV_PATH", "./exchange/stocks.csv").strip(),
+        sgtin_path=os.getenv("SGTIN_PATH", "./exchange/коды_маркировки.txt").strip(),
         sync_interval=int(os.getenv("SYNC_INTERVAL", "60")),
         request_delay=float(os.getenv("REQUEST_DELAY", "0.25")),
         host=os.getenv("HOST", "0.0.0.0").strip(),

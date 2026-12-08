@@ -1,12 +1,13 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 19:28:28
-ФАЙЛЫ (10):
+ОБНОВЛЕНО: 2026-12-08 19:30:10
+ФАЙЛЫ (11):
 - check_api.py
 - config.py
 - csv_parser.py
 - logger_setup.py
 - main.py
 - pack_submit.py
+- sgtin_service.py
 - state.json
 - sync_service.py
 - templates/index.html
@@ -65,6 +66,7 @@ class Settings:
     common_api_url: str
     warehouse_id: int | None
     csv_path: str
+    sgtin_path: str
     sync_interval: int
     request_delay: float
     host: str
@@ -74,11 +76,12 @@ class Settings:
 def load_settings() -> Settings:
     return Settings(
         wb_token=os.getenv("WB_TOKEN", "").strip(),
-        content_api_url=os.getenv("CONTENT_API_URL", "https://content-api.essentq.ru").rstrip("/"),
-        marketplace_api_url=os.getenv("MARKETPLACE_API_URL", "https://marketplace-api.essentq.ru").rstrip("/"),
-        common_api_url=os.getenv("COMMON_API_URL", "https://common-api.essentq.ru").rstrip("/"),
+        content_api_url=os.getenv("CONTENT_API_URL", "https://essentq.ru").rstrip("/"),
+        marketplace_api_url=os.getenv("MARKETPLACE_API_URL", "https://essentq.ru").rstrip("/"),
+        common_api_url=os.getenv("COMMON_API_URL", "https://essentq.ru").rstrip("/"),
         warehouse_id=_parse_optional_int(os.getenv("WAREHOUSE_ID")),
         csv_path=os.getenv("CSV_PATH", "./exchange/stocks.csv").strip(),
+        sgtin_path=os.getenv("SGTIN_PATH", "./exchange/коды_маркировки.txt").strip(),
         sync_interval=int(os.getenv("SYNC_INTERVAL", "60")),
         request_delay=float(os.getenv("REQUEST_DELAY", "0.25")),
         host=os.getenv("HOST", "0.0.0.0").strip(),
@@ -376,6 +379,94 @@ def build_archive() -> Path:
 if __name__ == "__main__":
     ensure_clean_git()
     build_archive()
+
+
+==================================================
+ФАЙЛ: sgtin_service.py
+==================================================
+import asyncio
+import json
+from pathlib import Path
+from config import settings
+from wb_client import WBClient
+
+USED_SGTINS_FILE = Path("used_sgtins.json")
+
+
+def load_used_sgtins() -> set[str]:
+    if not USED_SGTINS_FILE.exists():
+        return set()
+    try:
+        raw = json.loads(USED_SGTINS_FILE.read_text(encoding="utf-8"))
+        return set(raw) if isinstance(raw, list) else set()
+    except Exception:
+        return set()
+
+
+def save_used_sgtins(used: set[str]) -> None:
+    USED_SGTINS_FILE.write_text(json.dumps(sorted(used), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def extract_barcode_from_sgtin(code: str) -> str | None:
+    clean = code.strip()
+    if clean.startswith("01") and len(clean) >= 16 and clean[2:16].isdigit():
+        gtin14 = clean[2:16]
+        return gtin14[1:] if gtin14.startswith("0") else gtin14
+    return None
+
+
+def load_available_sgtins(filepath: str | Path, used: set[str]) -> dict[str, list[str]]:
+    path = Path(filepath)
+    if not path.exists() or not path.is_file():
+        return {}
+    by_bc: dict[str, list[str]] = {}
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        code = line.strip()
+        if not code or code in used:
+            continue
+        bc = extract_barcode_from_sgtin(code)
+        if bc:
+            by_bc.setdefault(bc, []).append(code)
+    return by_bc
+
+
+async def process_fbs_markings(
+    client: WBClient, errors: list[dict[str, str]], min_interval: float
+) -> int:
+    used = load_used_sgtins()
+    available = load_available_sgtins(settings.sgtin_path, used)
+    if not available:
+        return 0
+
+    try:
+        orders = await client.get_new_orders()
+    except Exception as exc:
+        errors.append({"barcode": "FBS_ORDERS", "reason": f"Не удалось получить заказы для маркировки: {exc}"})
+        return 0
+
+    attached = 0
+    for order in orders:
+        order_id = order.get("id")
+        if order_id is None:
+            continue
+        skus = [str(s).strip() for s in (order.get("skus") or []) if s]
+        matched_bc = next((bc for bc in skus if available.get(bc)), None)
+        if not matched_bc:
+            continue
+        code = available[matched_bc][0]
+        ok, err = await client.attach_order_sgtin(int(order_id), code)
+        if ok:
+            available[matched_bc].pop(0)
+            used.add(code)
+            attached += 1
+            print(f"  [КИЗ] Задание {order_id} ({matched_bc}) <- код маркировки привязан", flush=True)
+        else:
+            errors.append({"barcode": matched_bc, "reason": f"Задание {order_id}: ошибка привязки КИЗ ({err})"})
+        await asyncio.sleep(min_interval)
+
+    if attached > 0:
+        save_used_sgtins(used)
+    return attached
 
 
 ==================================================
