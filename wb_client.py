@@ -15,6 +15,19 @@ def _parse_body(resp: httpx.Response) -> Any:
         return resp.text
 
 
+def _extract_rate_delay(headers: httpx.Headers, names: tuple[str, ...]) -> float | None:
+    for h_name in names:
+        raw_val = headers.get(h_name)
+        if raw_val:
+            try:
+                parsed_val = float(raw_val)
+                if parsed_val > 0:
+                    return parsed_val + 0.5
+            except ValueError:
+                pass
+    return None
+
+
 class WBClient:
     def __init__(self) -> None:
         self._headers = {
@@ -26,6 +39,13 @@ class WBClient:
 
     async def close(self) -> None:
         await self._client.aclose()
+
+    async def _respect_rate_limit(self, resp: httpx.Response) -> None:
+        remaining = resp.headers.get("x-ratelimit-remaining")
+        if remaining is not None and remaining.strip() == "0":
+            delay = _extract_rate_delay(resp.headers, ("x-ratelimit-reset", "x-ratelimit-retry"))
+            if delay:
+                await asyncio.sleep(delay)
 
     async def _request_with_retry(
         self,
@@ -51,24 +71,18 @@ class WBClient:
                     attempt=attempt,
                 )
                 if 200 <= resp.status_code < 300:
+                    await self._respect_rate_limit(resp)
                     return True, parsed
                 if resp.status_code == 429 or resp.status_code >= 500:
-                    header_delay = None
-                    for h_name in ("x-ratelimit-retry", "retry-after", "x-ratelimit-reset"):
-                        raw_val = resp.headers.get(h_name)
-                        if raw_val:
-                            try:
-                                parsed_val = float(raw_val)
-                                if parsed_val > 0:
-                                    header_delay = parsed_val + 0.5
-                                    break
-                            except ValueError:
-                                pass
+                    header_delay = _extract_rate_delay(
+                        resp.headers, ("x-ratelimit-retry", "retry-after", "x-ratelimit-reset")
+                    )
                     delay = header_delay if header_delay is not None else backoff
                     print(f"  [429/5xx] Пауза {delay:.1f} сек перед повтором {url}...", flush=True)
                     await asyncio.sleep(delay)
                     backoff = min(backoff * 2, 30.0)
                     continue
+                await self._respect_rate_limit(resp)
                 err_text = json.dumps(parsed, ensure_ascii=False) if isinstance(parsed, (dict, list)) else str(parsed)
                 return False, f"HTTP {resp.status_code}: {err_text}"
             except httpx.RequestError as exc:
@@ -95,9 +109,9 @@ class WBClient:
             raise RuntimeError(f"Не удалось получить склад продавца: {data}")
         return int(data[0]["id"])
 
-    async def get_all_barcodes(self) -> list[str]:
+    async def get_barcode_to_chrt_id_map(self) -> dict[str, int]:
         url = f"{settings.content_api_url}/content/v2/get/cards/list"
-        barcodes: list[str] = []
+        sku_map: dict[str, int] = {}
         cursor: dict[str, Any] = {"limit": 100}
         while True:
             payload = {"settings": {"cursor": cursor, "filter": {"withPhoto": -1}}}
@@ -107,9 +121,12 @@ class WBClient:
             cards = data.get("cards") or []
             for card in cards:
                 for size in card.get("sizes") or []:
+                    chrt_id = size.get("chrtID") or size.get("chrtId")
+                    if chrt_id is None:
+                        continue
                     for sku in size.get("skus") or []:
                         if sku:
-                            barcodes.append(str(sku))
+                            sku_map[str(sku)] = int(chrt_id)
             resp_cursor = data.get("cursor") or {}
             total = int(resp_cursor.get("total", 0))
             if total < 100 or not cards:
@@ -119,10 +136,10 @@ class WBClient:
                 "updatedAt": resp_cursor.get("updatedAt"),
                 "nmID": resp_cursor.get("nmID"),
             }
-        return list(dict.fromkeys(barcodes))
+        return sku_map
 
-    async def update_single_stock(self, warehouse_id: int, sku: str, amount: int) -> tuple[bool, str | None]:
+    async def update_single_stock(self, warehouse_id: int, chrt_id: int, amount: int) -> tuple[bool, str | None]:
         url = f"{settings.marketplace_api_url}/api/v3/stocks/{warehouse_id}"
-        payload = {"stocks": [{"sku": str(sku), "amount": int(amount)}]}
+        payload = {"stocks": [{"chrtId": int(chrt_id), "amount": int(amount)}]}
         ok, data = await self._request_with_retry("PUT", url, json_body=payload)
         return (True, None) if ok else (False, str(data))
