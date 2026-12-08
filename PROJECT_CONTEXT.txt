@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 16:01:59
+ОБНОВЛЕНО: 2026-12-08 16:06:21
 ФАЙЛЫ (8):
 - check_api.py
 - config.py
@@ -632,9 +632,20 @@ class WBClient:
                 if 200 <= resp.status_code < 300:
                     return True, parsed
                 if resp.status_code == 429 or resp.status_code >= 500:
-                    retry_after = resp.headers.get("Retry-After")
-                    delay = float(retry_after) if retry_after and retry_after.isdigit() else backoff
-                    await asyncio.sleep(min(delay, 30.0))
+                    header_delay = None
+                    for h_name in ("x-ratelimit-retry", "retry-after", "x-ratelimit-reset"):
+                        raw_val = resp.headers.get(h_name)
+                        if raw_val:
+                            try:
+                                parsed_val = float(raw_val)
+                                if parsed_val > 0:
+                                    header_delay = parsed_val + 0.5
+                                    break
+                            except ValueError:
+                                pass
+                    delay = header_delay if header_delay is not None else backoff
+                    print(f"  [429/5xx] Пауза {delay:.1f} сек перед повтором {url}...", flush=True)
+                    await asyncio.sleep(delay)
                     backoff = min(backoff * 2, 30.0)
                     continue
                 err_text = json.dumps(parsed, ensure_ascii=False) if isinstance(parsed, (dict, list)) else str(parsed)
