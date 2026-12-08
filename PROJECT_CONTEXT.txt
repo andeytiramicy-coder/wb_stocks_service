@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 19:30:28
+ОБНОВЛЕНО: 2026-12-08 19:31:23
 ФАЙЛЫ (11):
 - check_api.py
 - config.py
@@ -1162,15 +1162,15 @@ async def run_sync_cycle() -> dict[str, Any]:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WB Stocks Sync — Статус синхронизации</title>
+  <title>WB Stocks & SGTIN Sync — Статус синхронизации</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #f4f6f9; color: #1f2937; margin: 0; padding: 20px; }
-    .container { max-width: 960px; margin: 0 auto; }
+    .container { max-width: 980px; margin: 0 auto; }
     .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
     h1 { margin: 0; font-size: 22px; }
     button { background: #6b21a8; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 20px; }
     .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .label { font-size: 12px; color: #6b7280; margin-bottom: 6px; text-transform: uppercase; }
     .value { font-size: 18px; font-weight: 700; }
@@ -1179,6 +1179,8 @@ async def run_sync_cycle() -> dict[str, Any]:
     .warn { background: #fef3c7; color: #92400e; }
     .err { background: #fee2e2; color: #991b1b; }
     .idle { background: #e5e7eb; color: #374151; }
+    .wh-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .wh-pill { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
     table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #e5e7eb; font-size: 14px; }
     th { background: #f9fafb; font-weight: 600; color: #4b5563; }
@@ -1188,7 +1190,7 @@ async def run_sync_cycle() -> dict[str, Any]:
 <body>
   <div class="container">
     <div class="header">
-      <h1>Синхронизация остатков Wildberries (FBS)</h1>
+      <h1>Синхронизация остатков и маркировки Wildberries (FBS)</h1>
       <div>
         <button id="syncBtn" onclick="runSyncNow()">Запустить проход сейчас</button>
       </div>
@@ -1213,20 +1215,32 @@ async def run_sync_cycle() -> dict[str, Any]:
         <div class="value">{{ state.duration_sec }} сек</div>
       </div>
       <div class="card">
-        <div class="label">Обновлено товаров</div>
+        <div class="label">Обновлено остатков</div>
         <div class="value">{{ state.updated }} / {{ state.total }}</div>
       </div>
       <div class="card">
+        <div class="label">Привязано КИЗ (Честный знак)</div>
+        <div class="value">{{ state.sgtin_attached or 0 }}</div>
+      </div>
+      <div class="card">
         <div class="label">Режим</div>
-        <div class="value" style="font-size: 14px;">{{ state.mode or 'normal' }}</div>
+        <div class="value" style="font-size: 14px;">{{ state.mode or 'multi_warehouse' }}</div>
       </div>
     </div>
+
+    {% if state.warehouses %}
+    <div class="wh-list">
+      {% for wh_name, wh_count in state.warehouses.items() %}
+      <div class="wh-pill">🏭 {{ wh_name }}: {{ wh_count }} поз.</div>
+      {% endfor %}
+    </div>
+    {% endif %}
 
     <div class="card" style="padding: 0;">
       <table>
         <thead>
           <tr>
-            <th style="width: 180px;">Баркод</th>
+            <th style="width: 190px;">Баркод / Склад</th>
             <th>Причина ошибки</th>
           </tr>
         </thead>
