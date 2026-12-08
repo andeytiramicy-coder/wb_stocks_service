@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 19:30:10
+ОБНОВЛЕНО: 2026-12-08 19:30:28
 ФАЙЛЫ (11):
 - check_api.py
 - config.py
@@ -1002,6 +1002,7 @@ from pathlib import Path
 from typing import Any
 from config import settings
 from csv_parser import parse_stocks_csv
+from sgtin_service import process_fbs_markings
 from wb_client import WBClient
 
 STATE_FILE = Path("state.json")
@@ -1011,67 +1012,55 @@ BATCH_SIZE = 1000
 
 
 def load_state() -> dict[str, Any]:
+    default = {
+        "last_run": None, "duration_sec": 0.0, "status": "never_run",
+        "mode": "normal", "total": 0, "updated": 0, "sgtin_attached": 0,
+        "warehouses": {}, "errors": [],
+    }
     if not STATE_FILE.exists():
-        return {
-            "last_run": None,
-            "duration_sec": 0.0,
-            "status": "never_run",
-            "mode": "normal",
-            "total": 0,
-            "updated": 0,
-            "errors": [],
-        }
+        return default
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        for k, v in default.items():
+            data.setdefault(k, v)
+        return data
     except Exception:
-        return {
-            "last_run": None,
-            "duration_sec": 0.0,
-            "status": "error",
-            "mode": "normal",
-            "total": 0,
-            "updated": 0,
-            "errors": [{"barcode": "", "reason": "Ошибка чтения state.json"}],
-        }
+        default["status"] = "error"
+        default["errors"] = [{"barcode": "", "reason": "Ошибка чтения state.json"}]
+        return default
 
 
 def save_state(state: dict[str, Any]) -> None:
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def save_text_report(state: dict[str, Any], zero_ok: list[str], other_ok: list[tuple[str, int]]) -> None:
+def _resolve_warehouse_id(wh_name: str, wh_map: dict[str, int]) -> int | None:
+    key = wh_name.strip()
+    if key in wh_map:
+        return wh_map[key]
+    low = key.lower()
+    if low in wh_map:
+        return wh_map[low]
+    for k, v in wh_map.items():
+        if low in k.lower() or k.lower() in low:
+            return v
+    return None
+
+
+def save_text_report(state: dict[str, Any], zero_ok: list[str], other_ok: list[tuple[str, str, int]]) -> None:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     ts_slug = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    wh_lines = [f"  {k}: {v} шт." for k, v in state.get("warehouses", {}).items()] or ["  (нет)"]
+    err_lines = [f"  [{e.get('barcode') or '—'}] {e.get('reason')}" for e in state["errors"]] or ["  Ошибок нет!"]
     lines = [
-        "=== ОТЧЁТ СИНХРОНИЗАЦИИ ОСТАТКОВ WILDBERRIES ===",
-        f"Дата и время запуска: {state['last_run']}",
-        f"Длительность: {state['duration_sec']} сек",
-        f"Статус: {state['status']} | Режим: {state['mode']}",
-        f"Всего к отправке: {state['total']} | Успешно обновлено: {state['updated']} | Ошибок: {len(state['errors'])}",
-        "",
-        f"--- ОБНУЛЁННЫЕ ТОВАРЫ (остаток = 0), всего: {len(zero_ok)} ---",
+        "=== ОТЧЁТ СИНХРОНИЗАЦИИ ОСТАТКОВ И МАРКИРОВКИ WILDBERRIES ===",
+        f"Запуск: {state['last_run']} | Длительность: {state['duration_sec']} сек | Статус: {state['status']}",
+        f"Обновлено: {state['updated']}/{state['total']} | Маркировок (КИЗ): {state['sgtin_attached']} | Ошибок: {len(state['errors'])}",
+        "", "--- ПО СКЛАДАМ ---", *wh_lines,
+        "", f"--- ОБНУЛЕНО ({len(zero_ok)}) ---", *(f"  0 -> {b}" for b in zero_ok[:60]),
+        "", f"--- ОБНОВЛЕНО ({len(other_ok)}) ---", *(f"  [{w}] {a} -> {b}" for w, b, a in other_ok[:50]),
+        "", f"--- ОШИБКИ ({len(state['errors'])}) ---", *err_lines,
     ]
-    if zero_ok:
-        lines.extend(f"  0 шт. -> {bc}" for bc in zero_ok)
-    else:
-        lines.append("  (нет)")
-
-    lines.append("")
-    lines.append(f"--- ОСТАЛЬНЫЕ ТОВАРЫ (успешно), всего: {len(other_ok)} ---")
-    if other_ok:
-        lines.extend(f"  {amt} шт. -> {bc}" for bc, amt in other_ok[:50])
-        if len(other_ok) > 50:
-            lines.append(f"  ... и ещё {len(other_ok) - 50} позиций")
-    else:
-        lines.append("  (нет)")
-
-    lines.append("")
-    lines.append(f"--- ОШИБКИ И ПРОПУЩЕННЫЕ СТРОКИ ({len(state['errors'])}) ---")
-    if state["errors"]:
-        lines.extend(f"  [{e.get('barcode') or '—'}] {e.get('reason')}" for e in state["errors"])
-    else:
-        lines.append("  Ошибок нет, всё в порядке!")
-
     report_text = "\n".join(lines) + "\n"
     (REPORTS_DIR / "last_report.txt").write_text(report_text, encoding="utf-8")
     (REPORTS_DIR / f"report_{ts_slug}.txt").write_text(report_text, encoding="utf-8")
@@ -1082,68 +1071,70 @@ async def run_sync_cycle() -> dict[str, Any]:
     started_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     errors: list[dict[str, str]] = []
     zero_ok: list[str] = []
-    other_ok: list[tuple[str, int]] = []
-    updated = 0
-    total = 0
-    mode = "normal"
+    other_ok: list[tuple[str, str, int]] = []
+    wh_stats: dict[str, int] = {}
+    updated = total = sgtin_attached = 0
+    mode = "multi_warehouse"
 
     client = WBClient()
     try:
-        warehouse_id = await client.get_warehouse_id()
+        wh_map = await client.get_warehouses_map()
         barcode_map = await client.get_barcode_to_chrt_id_map()
         parsed = parse_stocks_csv(settings.csv_path)
         errors.extend(parsed.errors)
+        min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
 
-        items: list[tuple[str, int, int]] = []
+        plan: dict[str, tuple[int, list[tuple[str, int, int]]]] = {}
         if parsed.is_empty:
             mode = "zero_all (файл пуст или отсутствует)"
-            items = [(bc, chrt_id, 0) for bc, chrt_id in barcode_map.items()]
+            seen: set[int] = set()
+            for wh_name, wh_id in wh_map.items():
+                if wh_id not in seen:
+                    seen.add(wh_id)
+                    plan[wh_name] = (wh_id, [(bc, cid, 0) for bc, cid in barcode_map.items()])
         else:
-            sorted_stocks = sorted(parsed.stocks.items(), key=lambda x: x[1])
-            for bc, amount in sorted_stocks:
-                chrt_id = barcode_map.get(bc)
-                if chrt_id is None:
-                    errors.append({"barcode": bc, "reason": "Баркод не найден в карточках WB"})
-                else:
-                    items.append((bc, chrt_id, amount))
-
-        total = len(items)
-        chunks = [items[i : i + BATCH_SIZE] for i in range(0, total, BATCH_SIZE)]
-        print(
-            f"[{started_iso}] Старт синхронизации: {total} товаров в {len(chunks)} батчах по {BATCH_SIZE} (склад {warehouse_id})",
-            flush=True,
-        )
-        min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
-        for batch_idx, chunk in enumerate(chunks):
-            req_start = time.perf_counter()
-            payload_chunk = [(chrt_id, amount) for _, chrt_id, amount in chunk]
-            ok, err = await client.update_stocks_batch(warehouse_id, payload_chunk)
-            if ok:
-                updated += len(chunk)
-                for barcode, _, amount in chunk:
-                    if amount == 0:
-                        zero_ok.append(barcode)
+            for wh_name, stocks in parsed.stocks_by_warehouse.items():
+                wh_id = _resolve_warehouse_id(wh_name, wh_map)
+                if wh_id is None:
+                    errors.append({"barcode": wh_name, "reason": f"Склад '{wh_name}' не найден в WB"})
+                    continue
+                items: list[tuple[str, int, int]] = []
+                for bc, amount in sorted(stocks.items(), key=lambda x: x[1]):
+                    cid = barcode_map.get(bc)
+                    if cid is None:
+                        errors.append({"barcode": bc, "reason": f"Склад '{wh_name}': баркод не найден в карточках"})
                     else:
-                        other_ok.append((barcode, amount))
-            else:
-                reason = err or "Неизвестная ошибка API при отправке батча"
-                for barcode, _, _ in chunk:
-                    errors.append({"barcode": barcode, "reason": reason})
-                print(f"  [!] Ошибка батча {batch_idx + 1}/{len(chunks)}: {reason}", flush=True)
+                        items.append((bc, cid, amount))
+                plan[wh_name] = (wh_id, items)
 
-            done_cnt = min((batch_idx + 1) * BATCH_SIZE, total)
-            print(f"  Прогресс: {done_cnt}/{total} (успешно: {updated})", flush=True)
+        total = sum(len(v[1]) for v in plan.values())
+        print(f"[{started_iso}] Старт синхронизации: {total} поз. по {len(plan)} складам", flush=True)
 
-            if batch_idx < len(chunks) - 1:
-                elapsed = time.perf_counter() - req_start
-                wait_sec = min_interval - elapsed
-                if wait_sec > 0:
-                    await asyncio.sleep(wait_sec)
+        for wh_name, (wh_id, items) in plan.items():
+            wh_updated = 0
+            chunks = [items[i : i + BATCH_SIZE] for i in range(0, len(items), BATCH_SIZE)]
+            for chunk in chunks:
+                t0 = time.perf_counter()
+                ok, err = await client.update_stocks_batch(wh_id, [(cid, amt) for _, cid, amt in chunk])
+                if ok:
+                    updated += len(chunk)
+                    wh_updated += len(chunk)
+                    for bc, _, amt in chunk:
+                        (zero_ok.append(f"{wh_name}:{bc}") if amt == 0 else other_ok.append((wh_name, bc, amt)))
+                else:
+                    for bc, _, _ in chunk:
+                        errors.append({"barcode": bc, "reason": f"[{wh_name}] {err or 'Ошибка API'}"})
+                wait = min_interval - (time.perf_counter() - t0)
+                if wait > 0:
+                    await asyncio.sleep(wait)
+            wh_stats[f"{wh_name} (ID {wh_id})"] = wh_updated
+            print(f"  Склад '{wh_name}' (ID {wh_id}): {wh_updated}/{len(items)}", flush=True)
 
+        sgtin_attached = await process_fbs_markings(client, errors, min_interval)
         status = "ok" if not errors else "completed_with_errors"
     except Exception as exc:
         status = "failed"
-        errors.append({"barcode": "", "reason": f"Критический сбой цикла: {exc}"})
+        errors.append({"barcode": "", "reason": f"Критический сбой: {exc}"})
     finally:
         await client.close()
 
@@ -1154,6 +1145,8 @@ async def run_sync_cycle() -> dict[str, Any]:
         "mode": mode,
         "total": total,
         "updated": updated,
+        "sgtin_attached": sgtin_attached,
+        "warehouses": wh_stats,
         "errors": errors,
     }
     save_state(state)
