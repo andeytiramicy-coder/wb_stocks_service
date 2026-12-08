@@ -52,6 +52,7 @@ class WBClient:
         method: str,
         url: str,
         json_body: Any = None,
+        max_attempts: int = 0,
     ) -> tuple[bool, Any]:
         attempt = 0
         backoff = 1.0
@@ -74,10 +75,12 @@ class WBClient:
                     await self._respect_rate_limit(resp)
                     return True, parsed
                 if resp.status_code == 429 or resp.status_code >= 500:
+                    if max_attempts > 0 and attempt >= max_attempts:
+                        return False, f"HTTP {resp.status_code}: превышено число попыток ({max_attempts})"
                     header_delay = _extract_rate_delay(
                         resp.headers, ("x-ratelimit-retry", "retry-after", "x-ratelimit-reset")
                     )
-                    delay = header_delay if header_delay is not None else backoff
+                    delay = header_delay if header_delay is not None else max(backoff, 15.0)
                     print(f"  [429/5xx] Пауза {delay:.1f} сек перед повтором {url}...", flush=True)
                     await asyncio.sleep(delay)
                     backoff = min(backoff * 2, 30.0)
@@ -97,6 +100,8 @@ class WBClient:
                     attempt=attempt,
                     error=str(exc),
                 )
+                if max_attempts > 0 and attempt >= max_attempts:
+                    return False, f"Сетевая ошибка после {max_attempts} попыток: {exc}"
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30.0)
 
@@ -166,7 +171,7 @@ class WBClient:
 
     async def get_new_orders(self) -> list[dict[str, Any]]:
         url = f"{settings.marketplace_api_url}/api/v3/orders/new"
-        ok, data = await self._request_with_retry("GET", url)
+        ok, data = await self._request_with_retry("GET", url, max_attempts=3)
         if not ok:
             raise RuntimeError(f"Ошибка получения новых сборочных заданий: {data}")
         if isinstance(data, dict):
@@ -178,5 +183,5 @@ class WBClient:
     async def attach_order_sgtin(self, order_id: int, sgtin: str) -> tuple[bool, str | None]:
         url = f"{settings.marketplace_api_url}/api/v3/orders/{int(order_id)}/meta/sgtin"
         payload = {"sgtins": [sgtin]}
-        ok, data = await self._request_with_retry("POST", url, json_body=payload)
+        ok, data = await self._request_with_retry("PUT", url, json_body=payload, max_attempts=3)
         return (True, None) if ok else (False, str(data))
