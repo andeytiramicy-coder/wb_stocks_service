@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-08 15:55:09
+ОБНОВЛЕНО: 2026-12-08 16:01:59
 ФАЙЛЫ (8):
 - check_api.py
 - config.py
@@ -321,6 +321,7 @@ from csv_parser import parse_stocks_csv
 from wb_client import WBClient
 
 STATE_FILE = Path("state.json")
+REPORTS_DIR = Path("reports")
 MIN_REQUEST_INTERVAL = 0.2
 
 
@@ -353,10 +354,50 @@ def save_state(state: dict[str, Any]) -> None:
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def save_text_report(state: dict[str, Any], zero_ok: list[str], other_ok: list[tuple[str, int]]) -> None:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    ts_slug = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    lines = [
+        "=== ОТЧЁТ СИНХРОНИЗАЦИИ ОСТАТКОВ WILDBERRIES ===",
+        f"Дата и время запуска: {state['last_run']}",
+        f"Длительность: {state['duration_sec']} сек",
+        f"Статус: {state['status']} | Режим: {state['mode']}",
+        f"Всего к отправке: {state['total']} | Успешно обновлено: {state['updated']} | Ошибок: {len(state['errors'])}",
+        "",
+        f"--- ОБНУЛЁННЫЕ ТОВАРЫ (остаток = 0), всего: {len(zero_ok)} ---",
+    ]
+    if zero_ok:
+        lines.extend(f"  0 шт. -> {bc}" for bc in zero_ok)
+    else:
+        lines.append("  (нет)")
+
+    lines.append("")
+    lines.append(f"--- ОСТАЛЬНЫЕ ТОВАРЫ (успешно), всего: {len(other_ok)} ---")
+    if other_ok:
+        lines.extend(f"  {amt} шт. -> {bc}" for bc, amt in other_ok[:50])
+        if len(other_ok) > 50:
+            lines.append(f"  ... и ещё {len(other_ok) - 50} позиций")
+    else:
+        lines.append("  (нет)")
+
+    lines.append("")
+    lines.append(f"--- ОШИБКИ И ПРОПУЩЕННЫЕ СТРОКИ ({len(state['errors'])}) ---")
+    if state["errors"]:
+        lines.extend(f"  [{e.get('barcode') or '—'}] {e.get('reason')}" for e in state["errors"])
+    else:
+        lines.append("  Ошибок нет, всё в порядке!")
+
+    report_text = "\n".join(lines) + "\n"
+    (REPORTS_DIR / "last_report.txt").write_text(report_text, encoding="utf-8")
+    (REPORTS_DIR / f"report_{ts_slug}.txt").write_text(report_text, encoding="utf-8")
+
+
 async def run_sync_cycle() -> dict[str, Any]:
     started_ts = time.perf_counter()
     started_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     errors: list[dict[str, str]] = []
+    zero_ok: list[str] = []
+    other_ok: list[tuple[str, int]] = []
     updated = 0
     total = 0
     mode = "normal"
@@ -375,14 +416,25 @@ async def run_sync_cycle() -> dict[str, Any]:
             items = sorted(parsed.stocks.items(), key=lambda x: x[1])
 
         total = len(items)
+        print(f"[{started_iso}] Старт синхронизации: {total} товаров (склад {warehouse_id})", flush=True)
         min_interval = max(MIN_REQUEST_INTERVAL, settings.request_delay)
         for idx, (barcode, amount) in enumerate(items):
             req_start = time.perf_counter()
             ok, err = await client.update_single_stock(warehouse_id, barcode, amount)
             if ok:
                 updated += 1
+                if amount == 0:
+                    zero_ok.append(barcode)
+                else:
+                    other_ok.append((barcode, amount))
             else:
-                errors.append({"barcode": barcode, "reason": err or "Неизвестная ошибка API"})
+                reason = err or "Неизвестная ошибка API"
+                errors.append({"barcode": barcode, "reason": reason})
+                print(f"  [!] Ошибка по {barcode}: {reason}", flush=True)
+
+            if (idx + 1) % 50 == 0 or (idx + 1) == total:
+                print(f"  Прогресс: {idx + 1}/{total} (успешно: {updated})", flush=True)
+
             if idx < total - 1:
                 elapsed = time.perf_counter() - req_start
                 wait_sec = min_interval - elapsed
@@ -406,6 +458,7 @@ async def run_sync_cycle() -> dict[str, Any]:
         "errors": errors,
     }
     save_state(state)
+    save_text_report(state, zero_ok, other_ok)
     return state
 
 
