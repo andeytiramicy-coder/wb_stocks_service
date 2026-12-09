@@ -88,3 +88,27 @@ wb_stocks_service/
 │   ├── stocks.csv            # Выгрузка остатков по складам
 │   └── коды_маркировки.txt   # Список кодов маркировки Честного знака
 └── .env.example        # Шаблон конфигурации переменных окружения
+
+## 📂 Архитектура проекта
+
+```text
+wb_stocks_service/
+├── exchange/
+│   ├── stocks.csv
+│   └── коды_маркировки.txt
+├── templates/
+│   └── index.html
+├── ai_session.md
+├── check_api.py
+├── config.py
+├── csv_parser.py
+├── logger_setup.py
+├── main.py
+├── pack_submit.py
+├── README.md
+├── requirements.txt
+├── sgtin_service.py
+├── state.json
+├── sync_service.py
+└── wb_client.py
+```
