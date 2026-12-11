@@ -26,3 +26,4 @@ affff.html
 .gradle/
 target/
 out/
+*.jar
