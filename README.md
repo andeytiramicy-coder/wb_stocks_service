@@ -107,6 +107,7 @@ wb_stocks_service/
 ├── pack_submit.py
 ├── README.md
 ├── requirements.txt
+├── run.log
 ├── sgtin_service.py
 ├── state.json
 ├── sync_service.py
