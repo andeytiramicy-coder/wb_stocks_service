@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-13 20:54:16
+ОБНОВЛЕНО: 2026-12-13 21:05:39
 ФАЙЛЫ (13):
 - ai_session.md
 - check_api.py
@@ -460,50 +460,52 @@ if __name__ == "__main__":
 ==================================================
 ФАЙЛ: README.md
 ==================================================
-# 📦 WB Stocks & Honest Sign Service (`wb_stocks_service`)
+🇬🇧 **English** | 🇷🇺 [Русская версия](README.ru.md)
+
+# 📦 WB Stocks & Honest Sign Microservice (`wb_stocks_service`)
 
 ![Python](https://shields.io)
 ![FastAPI](https://shields.io)
 ![Wildberries API](https://shields.io)
 ![Asyncio](https://shields.io)
 
-Асинхронный микросервис на **Python (FastAPI)** для автоматической синхронизации товарных остатков по нескольким складам (FBS) и привязки кодов маркировки **Честного знака (КИЗ / SGTIN)** к сборочным заданиям через официальное **Wildberries API**.
+An asynchronous **Python (FastAPI)** microservice for automated multi-warehouse FBS inventory synchronization and DataMatrix / Honest Sign (`SGTIN` / `KIZ`) serialization code binding via the official **Wildberries API**.
 
 ---
 
-### ✨ Ключевые возможности
+### ✨ Key Features
 
-* **🔄 Мультискладская синхронизация остатков (`sync_service.py` + `csv_parser.py`):**
-  * Фоновый опрос учётных систем (`essentq.ru` / МойСклад / 1С / CSV-фиды) и пакетное обновление остатков по складам Wildberries с защитой от Rate Limit (`429 Too Many Requests`).
-* **🏷 Автоматическая привязка кодов маркировки (`sgtin_service.py` + `wb_client.py`):**
-  * Отслеживание новых сборочных заданий FBS, валидация кодов DataMatrix / Честного знака (КИЗ) и отправка привязки через API WB до момента отгрузки.
-* **🖥 Веб-панель мониторинга (`main.py` + `templates/index.html`):**
-  * Живой контроль состояния синхронизации (`state.json`), логирование операций (`logger_setup.py`) и ручной запуск проверок.
+* **🔄 Multi-Warehouse Inventory Sync (`sync_service.py` + `csv_parser.py`):**
+  * Background polling of ERP/inventory feeds (`essentq.ru` / MoySklad / 1C / CSV) with batched stock updates across Wildberries FBS warehouses and built-in rate-limit handling (`429 Too Many Requests`).
+* **🏷 Automated Serialization Code Binding (`sgtin_service.py` + `wb_client.py`):**
+  * Continuous tracking of new FBS assembly orders, validation of DataMatrix / Honest Sign codes, and automated API attachment prior to shipment.
+* **🖥 Web Monitoring Dashboard (`main.py` + `templates/index.html`):**
+  * Live sync telemetry (`state.json`), structured logging (`logger_setup.py`), and manual trigger controls.
 
 ---
 
-### ⚡ Быстрый старт
+### ⚡ Quick Start
 
-1. **Клонируйте репозиторий и создайте виртуальное окружение:**
+1. **Clone the repository and create a virtual environment:**
    git clone https://github.com
    cd wb_stocks_service
    python -m venv .venv
    .venv\Scripts\activate
 
-2. **Установите зависимости и настройте `.env`:**
+2. **Install dependencies and configure `.env`:**
    pip install fastapi uvicorn httpx pydantic-settings python-dotenv jinja2
    cp .env.example .env
 
-3. **Запустите сервис:**
+3. **Start the microservice:**
    python main.py
-   # Откройте панель управления: http://127.0.0.1:8000
+   # Open monitoring UI: http://127.0.0.1:8000
 
 ---
 
-### 👤 Автор
+### 👤 Author
 
-* **Разработчик:** Иван ([https://github.com](https://github.com))
-* **Telegram для связи:** [@aoriastra](https://t.me)
+* **Developer:** Ivan ([https://github.com](https://github.com))
+* **Telegram:** [@aoriastra](https://t.me)
 
 
 ==================================================
