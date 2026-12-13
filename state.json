@@ -1,6 +1,6 @@
 {
-  "last_run": "2026-12-11 16:19:07",
-  "duration_sec": 0.79,
+  "last_run": "2026-12-11 16:21:07",
+  "duration_sec": 0.43,
   "status": "failed",
   "mode": "multi_warehouse",
   "total": 0,
@@ -10,7 +10,7 @@
   "errors": [
     {
       "barcode": "",
-      "reason": "Критический сбой: Не удалось получить склады продавца: HTTP 401: {\"title\": \"unauthorized\", \"detail\": \"token withdrawn\", \"code\": \"\", \"requestId\": \"64ee1e7d0bb04a94b65f3ded22a045e4\", \"origin\": \"ag-marketplace\", \"status\": 401, \"statusText\": \"Unauthorized\", \"timestamp\": \"2026-12-11T06:19:07Z\"}"
+      "reason": "Критический сбой: Не удалось получить склады продавца: HTTP 401: {\"title\": \"unauthorized\", \"detail\": \"token withdrawn\", \"code\": \"\", \"requestId\": \"173c05f3201646da8db6e0c8b9b38100\", \"origin\": \"ag-marketplace\", \"status\": 401, \"statusText\": \"Unauthorized\", \"timestamp\": \"2026-12-11T06:21:06Z\"}"
     }
   ]
 }
