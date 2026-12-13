@@ -44,3 +44,28 @@ An asynchronous **Python (FastAPI)** microservice for automated multi-warehouse 
 
 * **Developer:** Ivan ([https://github.com](https://github.com))
 * **Telegram:** [@aoriastra](https://t.me)
+
+## 📂 Архитектура проекта
+
+```text
+wb_stocks_service/
+├── exchange/
+│   ├── stocks.csv
+│   └── коды_маркировки.txt
+├── templates/
+│   └── index.html
+├── ai_session.md
+├── check_api.py
+├── config.py
+├── csv_parser.py
+├── logger_setup.py
+├── main.py
+├── pack_submit.py
+├── README.md
+├── requirements.txt
+├── run.log
+├── sgtin_service.py
+├── state.json
+├── sync_service.py
+└── wb_client.py
+```
