@@ -99,3 +99,30 @@ Open the monitoring dashboard at **http://127.0.0.1:8000**.
 
 * **Developer:** Ivan ([@andeytiramicy-coder](https://github.com))
 * **Telegram:** [@aoriastra](https://t.me)
+
+## 📂 Архитектура проекта
+
+```text
+wb_stocks_service/
+├── exchange/
+│   ├── stocks.csv
+│   └── коды_маркировки.txt
+├── templates/
+│   └── index.html
+├── ai_session.md
+├── check_api.py
+├── config.py
+├── csv_parser.py
+├── logger_setup.py
+├── main.py
+├── pack_submit.py
+├── README.md
+├── README.ru.md
+├── requirements.txt
+├── run.log
+├── sgtin_service.py
+├── state.json
+├── sync_service.py
+├── update_gh_meta.py
+└── wb_client.py
+```
