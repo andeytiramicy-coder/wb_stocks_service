@@ -1,9 +1,9 @@
 # Wildberries Stocks & Inventory Analytics Microservice
 
-![Python](https://shields.io)
-![Asyncio](https://shields.io)
-![REST API](https://shields.io)
-![Wildberries API](https://shields.io)
+![Python](https://img.shields.io/badge/wb_stocks_service-active-2EA043)
+![Asyncio](https://img.shields.io/badge/wb_stocks_service-active-2EA043)
+![REST API](https://img.shields.io/badge/wb_stocks_service-active-2EA043)
+![Wildberries API](https://img.shields.io/badge/wb_stocks_service-active-2EA043)
 
 > **Asynchronous Wildberries Warehouse & Inventory Analytics Microservice built on Python `asyncio`.** Continuously polls WB Marketplace/Statistics APIs across fulfillment warehouses, computes SKU turnover velocity and days-of-supply (`DOS`), dispatches low-stock alerts, and exposes a clean REST API for BI dashboards and ERP integrations.
 
