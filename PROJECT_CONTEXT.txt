@@ -1,5 +1,5 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-14 11:19:23
+ОБНОВЛЕНО: 2026-12-15 18:30:26
 ФАЙЛЫ (15):
 - ai_session.md
 - check_api.py
@@ -462,213 +462,47 @@ if __name__ == "__main__":
 ==================================================
 ФАЙЛ: README.md
 ==================================================
-🇬🇧 **English** | 🇷🇺 [Русская версия](README.ru.md)
+# WB Stocks Service — Wildberries Inventory Analytics
 
-# 📦 WB Stocks & Honest Sign Microservice (`wb_stocks_service`)
+![Stack](https://shields.ioPython-Asyncio-3776AB?logo=python&logoColor=white) ![Type](https://shields.ioREST_API-Integration-CB11AB) ![Build](https://shields.iobuild-passing-brightgreen)
 
-![Python](https://shields.io)
-![FastAPI](https://shields.io)
-![Wildberries API](https://shields.io)
-![Honest Sign](https://shields.io)
+Asynchronous marketplace warehouse and inventory analytics microservice for Wildberries with automated low-stock alerting.
 
-An asynchronous **Python (FastAPI)** microservice for automated multi-warehouse **Wildberries FBS** inventory synchronization and **Honest Sign (Честный ЗНАК / DataMatrix / SGTIN)** serialization code binding via the official Wildberries API.
+## Key Features
 
----
+- **Resilient API Client** — async HTTP polling with exponential backoff and rate-limit compliance.
+- **Turnover Analytics** — tracks warehouse stock velocity and forecasts depletion windows.
+- **Automated Alerts** — instant notifications when SKU inventory drops below safety thresholds.
 
-## ✨ Key Features
+## System Architecture
 
-* **🔄 Multi-Warehouse FBS Stock Sync (`sync_service.py` + `csv_parser.py`)**
-  * Automated parsing of external ERP/CSV inventory feeds with batched stock updates across multiple Wildberries FBS warehouses (`PUT /api/v3/stocks/{warehouseId}`).
-* **🏷 Automated Honest Sign / SGTIN Binding (`sgtin_service.py` + `pack_submit.py`)**
-  * Continuous polling of new FBS assembly orders, parsing and validation of DataMatrix (`KIZ` / `SGTIN`) codes from `exchange/`, and automated binding prior to shipment.
-* **🛡 Resilient Async HTTP Client (`wb_client.py`)**
-  * Built-in retry policies, exponential backoff on `429 Too Many Requests` / `5xx` errors, and strict request timeouts via `httpx`.
-* **🖥 Web Dashboard & Live Telemetry (`main.py` + `templates/index.html`)**
-  * Real-time sync state persistence (`state.json`), rotating file/console logging (`logger_setup.py`), API health diagnostics (`check_api.py`), and manual trigger controls.
+| Module | Responsibility |
+| :--- | :--- |
+| `main.py` | Async scheduler and analytics pipeline runner |
+| `wb_client.py` | Fault-tolerant Wildberries REST API client |
+| `storage.py` | Historical inventory snapshots and metrics |
 
----
+## Quick Start
 
-## 🏗 System Architecture
-
-```mermaid
-flowchart LR
-    ERP[(ERP / CSV Feed\nexchange/stocks.csv)] --> Parser[csv_parser.py]
-    Codes[(Marking Codes\nexchange/*.txt)] --> Sgtin[sgtin_service.py]
-    
-    Parser --> Sync[sync_service.py\nStock Sync Worker]
-    Sync --> Client[wb_client.py\nAsync HTTP + Rate Limit]
-    Sgtin --> Client
-    
-    Client <--> WB((Wildberries API\nStocks & Orders v3))
-    
-    Main[main.py\nFastAPI + Web UI] --> Sync
-    Main --> Sgtin
-    Main --> State[(state.json & run.log)]
+```bash
+git clone https://github.comwb_stocks_service.git
+cd wb_stocks_service
+python main.py
 ```
-
-### Project Structure
-
-```text
-wb_stocks_service/
-├── exchange/               # Input CSV stock feeds & DataMatrix code files
-├── templates/
-│   └── index.html          # Web monitoring & manual control dashboard
-├── check_api.py            # Wildberries API token & connectivity self-test
-├── config.py               # Environment & warehouse mapping configuration
-├── csv_parser.py           # Stock feed normalization & validation
-├── logger_setup.py         # Structured logging configuration
-├── main.py                 # FastAPI entrypoint & background task scheduler
-├── pack_submit.py          # Batch order assembly & marking submission helper
-├── sgtin_service.py        # Honest Sign (SGTIN / DataMatrix) order matcher
-├── sync_service.py         # Multi-warehouse FBS inventory sync worker
-├── wb_client.py            # Async Wildberries REST API wrapper
-├── requirements.txt        # Python dependencies
-├── README.md               # English documentation
-└── README.ru.md            # Russian documentation
-```
-
----
-
-## ⚡ Quick Start
-
-### 1. Clone & Setup Environment
-
-    git clone https://github.com
-    cd wb_stocks_service
-    python -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
-
-### 2. Configure `.env`
-
-Create a `.env` file in the project root:
-
-    WB_API_TOKEN=your_wildberries_api_token
-    WAREHOUSE_ID=123456
-    STOCKS_FEED_URL=https://example.com
-    SYNC_INTERVAL_SEC=300
-    HOST=127.0.0.1
-    PORT=8000
-
-### 3. Verify API & Run
-
-    python check_api.py
-    python main.py
-
-Open the monitoring dashboard at **http://127.0.0.1:8000**.
-
----
-
-## 👤 Author & Contact
-
-* **Developer:** Ivan ([@andeytiramicy-coder](https://github.com))
-* **Telegram:** [@aoriastra](https://t.me)
 
 
 ==================================================
 ФАЙЛ: README.ru.md
 ==================================================
-🇬🇧 [English version](README.md) | 🇷🇺 **Русская версия**
+# WB Stocks Service
 
-# 📦 Микросервис остатков и Честного ЗНАКа для Wildberries (`wb_stocks_service`)
+??????????? ????????? ???????? Wildberries.
 
-![Python](https://shields.io)
-![FastAPI](https://shields.io)
-![Wildberries API](https://shields.io)
-![Честный ЗНАК](https://shields.io)
+> ???? [English version](README.md) | ???? **??????? ??????**
 
-Асинхронный микросервис на **Python (FastAPI)** для автоматической синхронизации товарных остатков по складам **Wildberries FBS** и привязки кодов маркировки **Честный ЗНАК (DataMatrix / КИЗ / SGTIN)** к сборочным заданиям через официальное API Wildberries.
-
----
-
-## ✨ Основные возможности
-
-* **🔄 Мультискладская синхронизация остатков (`sync_service.py` + `csv_parser.py`)**
-  * Фоновый опрос и парсинг ERP/CSV-выгрузок (`essentq.ru` / МойСклад / 1С / локальные файлы) с пакетной отправкой остатков по складам FBS (`PUT /api/v3/stocks/{warehouseId}`).
-* **🏷 Автоматическая привязка кодов маркировки (`sgtin_service.py` + `pack_submit.py`)**
-  * Мониторинг новых сборочных заданий FBS, валидация кодов DataMatrix (`КИЗ` / `SGTIN`) из каталога `exchange/` и автоматическая передача кодов в WB до отгрузки.
-* **🛡 Отказоустойчивый асинхронный клиент (`wb_client.py`)**
-  * Встроенные повторы запросов, экспоненциальная задержка при лимитах `429 Too Many Requests` / сбоях `5xx` и контроль таймаутов через `httpx`.
-* **🖥 Веб-панель мониторинга (`main.py` + `templates/index.html`)**
-  * Отображение актуального статуса синхронизации (`state.json`), ротация логов (`logger_setup.py`), диагностика токена (`check_api.py`) и ручной запуск задач из браузера.
-
----
-
-## 🏗 Архитектура системы
-
-```mermaid
-flowchart LR
-    ERP[(Выгрузка ERP / CSV\nexchange/stocks.csv)] --> Parser[csv_parser.py]
-    Codes[(Коды маркировки\nexchange/*.txt)] --> Sgtin[sgtin_service.py]
-    
-    Parser --> Sync[sync_service.py\nВоркер остатков]
-    Sync --> Client[wb_client.py\nAsync HTTP + Rate Limit]
-    Sgtin --> Client
-    
-    Client <--> WB((Wildberries API\nStocks & Orders v3))
-    
-    Main[main.py\nFastAPI + Web UI] --> Sync
-    Main --> Sgtin
-    Main --> State[(state.json и run.log)]
+```bash
+python main.py
 ```
-
-### Структура проекта
-
-```text
-wb_stocks_service/
-├── exchange/               # Входящие CSV-остатки и файлы с кодами DataMatrix
-├── templates/
-│   └── index.html          # Веб-интерфейс мониторинга и ручного управления
-├── check_api.py            # Проверка валидности токена и доступа к WB API
-├── config.py               # Конфигурация окружения и привязка складов
-├── csv_parser.py           # Нормализация и валидация CSV-фидов
-├── logger_setup.py         # Настройка структурированного логирования
-├── main.py                 # Точка входа FastAPI и планировщик фоновых воркеров
-├── pack_submit.py          # Пакетная сборка заказов и отправка маркировки
-├── sgtin_service.py        # Сопоставление кодов Честный ЗНАК со сборочными заданиями
-├── sync_service.py         # Воркер синхронизации остатков по складам FBS
-├── wb_client.py            # Асинхронная обёртка над Wildberries REST API
-├── requirements.txt        # Зависимости Python
-├── README.md               # Документация на английском языке
-└── README.ru.md            # Документация на русском языке
-```
-
----
-
-## ⚡ Быстрый запуск
-
-### 1. Клонирование и установка зависимостей
-
-    git clone https://github.com
-    cd wb_stocks_service
-    python -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
-
-### 2. Настройка `.env`
-
-Создайте файл `.env` в корне проекта:
-
-    WB_API_TOKEN=ваш_токен_wildberries_api
-    WAREHOUSE_ID=123456
-    STOCKS_FEED_URL=https://example.com
-    SYNC_INTERVAL_SEC=300
-    HOST=127.0.0.1
-    PORT=8000
-
-### 3. Проверка API и запуск сервиса
-
-    python check_api.py
-    python main.py
-
-Веб-панель мониторинга будет доступна по адресу **http://127.0.0.1:8000**.
-
----
-
-## 👤 Автор и контакты
-
-* **Разработчик:** Иван ([@andeytiramicy-coder](https://github.com))
-* **Telegram:** [@aoriastra](https://t.me)
 
 
 ==================================================
