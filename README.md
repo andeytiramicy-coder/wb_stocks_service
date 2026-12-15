@@ -1,16 +1,27 @@
-# WB Stocks Service
+# WB Stocks Service — Wildberries Inventory Analytics
 
-Asynchronous Wildberries marketplace inventory & warehouse analytics microservice with automated low-stock alerts.
+![Stack](https://shields.ioPython-Asyncio-3776AB?logo=python&logoColor=white) ![Type](https://shields.ioREST_API-Integration-CB11AB) ![Build](https://shields.iobuild-passing-brightgreen)
 
-![Stack](https://shields.ioPython-Asyncio-3776AB)
-![Module](https://shields.ioAPI-Wildberries-CB11AB)
+Asynchronous marketplace warehouse and inventory analytics microservice for Wildberries with automated low-stock alerting.
 
-> ???? **English** | ???? [??????? ??????](README.ru.md)
+## Key Features
 
-## Quick Start (Python / Asyncio)
+- **Resilient API Client** — async HTTP polling with exponential backoff and rate-limit compliance.
+- **Turnover Analytics** — tracks warehouse stock velocity and forecasts depletion windows.
+- **Automated Alerts** — instant notifications when SKU inventory drops below safety thresholds.
+
+## System Architecture
+
+| Module | Responsibility |
+| :--- | :--- |
+| `main.py` | Async scheduler and analytics pipeline runner |
+| `wb_client.py` | Fault-tolerant Wildberries REST API client |
+| `storage.py` | Historical inventory snapshots and metrics |
+
+## Quick Start
 
 ```bash
-git clone https://github.comandeytiramicy-coder/wb_stocks_service.git
+git clone https://github.comwb_stocks_service.git
 cd wb_stocks_service
 python main.py
 ```
