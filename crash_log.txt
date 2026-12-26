@@ -1,0 +1,11 @@
+[2026-12-26 16:28:11] CRASH REPORT: wb_stocks_service
+Папка проекта: wb_stocks_service (C:\Projects\wb_stocks_service)
+Exit code: 1
+Сломанный файл: неизвестно | Строка: ?
+Причина ошибки: INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+--- Output tail ---
+INFO:     Started server process [7988]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+============================================================

@@ -1,10 +1,10 @@
 ПРОЕКТ: C:\Projects\wb_stocks_service | СТЕК: Python (чистый модульный код)
-ОБНОВЛЕНО: 2026-12-26 16:27:41
+ОБНОВЛЕНО: 2026-12-26 16:28:57
 
 === КАРТА МОДУЛЕЙ (wb_stocks_service) ===
-📄 check_api.py (24 стр.)
+📄 check_api.py (30 стр.)
   imports: config, wb_client
-  async def main() -> None [6..20]
+  async def main() -> None [6..26]
 📄 config.py (45 стр.)
   def _parse_optional_int(value: str | None) -> int | None [8..11]
   class Settings [15..26]
