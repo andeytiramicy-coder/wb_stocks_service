@@ -1,0 +1,97 @@
+{
+  "check_api.py": {
+    "description": "Модуль check_api.py",
+    "items": {
+      "main() -> None": ""
+    }
+  },
+  "config.py": {
+    "description": "Модуль config.py",
+    "items": {
+      "_parse_optional_int(value: str | None) -> int | None": "",
+      "Settings": "",
+      "load_settings() -> Settings": ""
+    }
+  },
+  "csv_parser.py": {
+    "description": "Модуль csv_parser.py",
+    "items": {
+      "ParseResult": "",
+      "parse_stocks_csv(filepath: str | Path, default_warehouse: str=...) -> ParseResult": ""
+    }
+  },
+  "logger_setup.py": {
+    "description": "Модуль logger_setup.py",
+    "items": {
+      "_mask_headers(headers: dict": "",
+      "setup_api_logger(log_path: str | Path=...) -> logging.Logger": "",
+      "log_http_exchange(method: str, url: str, req_headers: dict": ""
+    }
+  },
+  "main.py": {
+    "description": "Модуль main.py",
+    "items": {
+      "safe_sync_cycle() -> dict": "",
+      "scheduler_loop() -> None": "",
+      "lifespan(app: FastAPI)": "",
+      "index(request: Request)": "",
+      "get_status()": "",
+      "sync_now()": "",
+      "parse_args() -> argparse.Namespace": ""
+    }
+  },
+  "pack_submit.py": {
+    "description": "Модуль pack_submit.py",
+    "items": {
+      "ensure_clean_git() -> None": "",
+      "build_archive() -> Path": ""
+    }
+  },
+  "sgtin_service.py": {
+    "description": "Модуль sgtin_service.py",
+    "items": {
+      "load_used_sgtins() -> set": "",
+      "save_used_sgtins(used: set": "",
+      "extract_barcode_from_sgtin(code: str) -> str | None": "",
+      "load_available_sgtins(filepath: str | Path, used: set": "",
+      "process_fbs_markings(client: WBClient, errors: list": ""
+    }
+  },
+  "sync_service.py": {
+    "description": "Модуль sync_service.py",
+    "items": {
+      "load_state() -> dict": "",
+      "save_state(state: dict": "",
+      "_resolve_warehouse_id(wh_name: str, wh_map: dict": "",
+      "save_text_report(state: dict": "",
+      "run_sync_cycle() -> dict": ""
+    }
+  },
+  "update_gh_meta.py": {
+    "description": "Модуль update_gh_meta.py",
+    "items": {
+      "run_cmd(cmd: list": "",
+      "sync_repo() -> str": ""
+    }
+  },
+  "wb_client.py": {
+    "description": "Модуль wb_client.py",
+    "items": {
+      "_parse_body(resp: httpx.Response) -> Any": "",
+      "_extract_rate_delay(headers: httpx.Headers, names: tuple": "",
+      "WBClient": "",
+      "__init__(self) -> None": "",
+      "close(self) -> None": "",
+      "_respect_rate_limit(self, resp: httpx.Response) -> None": "",
+      "_request_with_retry(self, method: str, url: str, json_body: Any=..., max_attempts: int=...) -> tuple": "",
+      "get_warehouses_map(self) -> dict": "",
+      "get_warehouse_id(self) -> int": "",
+      "get_barcode_to_chrt_id_map(self) -> dict": "",
+      "get_all_barcodes(self) -> list": "",
+      "update_single_stock(self, warehouse_id: int, chrt_id: int, amount: int) -> tuple": "",
+      "update_stocks_batch(self, warehouse_id: int, items_chunk: list": "",
+      "get_new_orders(self) -> list": "",
+      "attach_order_sgtin(self, order_id: int, sgtin: str) -> tuple": ""
+    }
+  }
+}

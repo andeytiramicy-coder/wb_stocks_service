@@ -153,6 +153,10 @@ class WBClient:
             }
         return sku_map
 
+    async def get_all_barcodes(self) -> list[str]:
+        sku_map = await self.get_barcode_to_chrt_id_map()
+        return list(sku_map.keys())
+
     async def update_single_stock(self, warehouse_id: int, chrt_id: int, amount: int) -> tuple[bool, str | None]:
         return await self.update_stocks_batch(warehouse_id, [(chrt_id, amount)])
 
